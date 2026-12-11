@@ -24,7 +24,7 @@ import SaveMenu from '../components/writing/SaveMenu';
 import logger from '../utils/logger';
 import { extractErrorDetail } from '../utils/extractError';
 import { useLocale } from '../i18n';
-import { getStreamingPreference, getDialogMaxCharsPreference } from '../components/ide/TitleBar';
+import { getStreamingPreference, getDialogMaxCharsPreference, getTargetWordCountPreference } from '../components/ide/TitleBar';
 import { useWritingSessionRealtime } from '../hooks/useWritingSessionRealtime';
 import {
     fetchChapterContent,
@@ -133,6 +133,7 @@ function WritingSessionContent() {
     const [, setDraftV1] = useState(null);
     const [feedback, setFeedback] = useState('');
     const [dialogMaxChars, setDialogMaxChars] = useState(getDialogMaxCharsPreference);
+    const [targetWordCount, setTargetWordCount] = useState(getTargetWordCountPreference);
     const [diffReview, setDiffReview] = useState(null);
     const [diffDecisions, setDiffDecisions] = useState({});
     const lastFeedbackRef = useRef('');
@@ -160,9 +161,27 @@ function WritingSessionContent() {
         };
         window.addEventListener('wenshape:dialog-max-chars', onDialogMaxCharsChanged);
         window.addEventListener('storage', onStorage);
+        // WenShape-hyl: 同步设置面板改动的目标字数 / sync target word count from settings panel
+        const onTargetWordCountChanged = (event) => {
+            const next = Number(event?.detail);
+            if (Number.isFinite(next) && next > 0) {
+                setTargetWordCount(next);
+            }
+        };
+        const onTargetWordCountStorage = (event) => {
+            if (event?.key !== 'wenshape_target_word_count') return;
+            const next = Number(event?.newValue);
+            if (Number.isFinite(next) && next > 0) {
+                setTargetWordCount(next);
+            }
+        };
+        window.addEventListener('wenshape:target-word-count', onTargetWordCountChanged);
+        window.addEventListener('storage', onTargetWordCountStorage);
         return () => {
             window.removeEventListener('wenshape:dialog-max-chars', onDialogMaxCharsChanged);
             window.removeEventListener('storage', onStorage);
+            window.removeEventListener('wenshape:target-word-count', onTargetWordCountChanged);
+            window.removeEventListener('storage', onTargetWordCountStorage);
         };
     }, []);
 
@@ -865,7 +884,7 @@ function WritingSessionContent() {
                 chapter: String(chapter),
                 chapter_title: chapterInfo.chapter_title || t('writingSession.chapterFallback').replace('{n}', chapter),
                 chapter_goal: instruction || 'Auto-generation based on context',
-                target_word_count: 3000,
+                target_word_count: targetWordCount,
                 dialog_max_chars: dialogMaxChars,
             };
 

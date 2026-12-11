@@ -91,7 +91,11 @@ archivist:
 # Writer Configuration / 撰稿人配置
 writer:
   # 默认目标字数 / Default target word count
-  default_target_word_count: 3000
+  # WenShape-hyl: 可在网页「设置 → 章节目标字数」中按会话调整，此处为默认值。
+  # 超过单次模型输出上限的长章由「续写」分段累加完成。
+  default_target_word_count: 20000
+  # 单章目标字数上限（会话接口校验用）/ Max target word count allowed per chapter
+  max_target_word_count: 60000
   # 上下文截断上限 / Context truncation limits
   context_limits:
     fact_summary_items: 2       # 事实摘要最多条数 / Max fact summary items

@@ -20,12 +20,18 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field, model_validator
 
 from app.orchestrator import Orchestrator, SessionStatus
+from app.config import config as app_cfg
 from app.routers.websocket import broadcast_progress
 from app.schemas.draft import ChapterSummary
 from app.utils.language import normalize_language
 from app.utils.text import normalize_for_compare
 
 router = APIRouter(tags=["session"])
+
+# WenShape-hyl: 从配置读取目标字数的默认值与上限，前端设置面板可调
+_writer_cfg = app_cfg.get("writer", {})
+DEFAULT_TARGET_WORD_COUNT = int(_writer_cfg.get("default_target_word_count", 3000))
+MAX_TARGET_WORD_COUNT = int(_writer_cfg.get("max_target_word_count", 50000))
 
 # ========================================================================
 # 写作编排器管理 / Writing Orchestrator Management
@@ -114,7 +120,7 @@ class StartSessionRequest(BaseModel):
     chapter: str = Field(..., min_length=1, max_length=50, description="Chapter ID")
     chapter_title: str = Field(..., min_length=1, max_length=200, description="Chapter title")
     chapter_goal: str = Field(..., min_length=1, max_length=6000, description="Chapter goal")
-    target_word_count: int = Field(3000, ge=100, le=50000, description="Target word count")
+    target_word_count: int = Field(DEFAULT_TARGET_WORD_COUNT, ge=100, le=MAX_TARGET_WORD_COUNT, description="Target word count")
     character_names: Optional[List[str]] = Field(None, description="Character names")
 
     @model_validator(mode="after")
@@ -190,7 +196,7 @@ class AnswerQuestionsRequest(BaseModel):
     chapter: str = Field(..., description="Chapter ID")
     chapter_title: str = Field(..., description="Chapter title")
     chapter_goal: str = Field(..., description="Chapter goal")
-    target_word_count: int = Field(3000, description="Target word count")
+    target_word_count: int = Field(DEFAULT_TARGET_WORD_COUNT, ge=100, le=MAX_TARGET_WORD_COUNT, description="Target word count")
     character_names: Optional[List[str]] = Field(None, description="Character names")
     answers: List[QuestionAnswer] = Field(default_factory=list, description="Answers")
 

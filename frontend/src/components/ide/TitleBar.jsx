@@ -14,6 +14,12 @@ const fetcher = (fn) => fn().then((res) => res.data);
 const STREAMING_PREF_KEY = 'wenshape_output_streaming';
 const DIALOG_MAX_CHARS_PREF_KEY = 'wenshape_dialog_max_chars';
 const DIALOG_MAX_CHARS_VALUES = new Set([2000, 6000]);
+// WenShape-hyl: 章节目标字数偏好 / Per-chapter target word count preference
+const TARGET_WORD_COUNT_PREF_KEY = 'wenshape_target_word_count';
+const TARGET_WORD_COUNT_DEFAULT = 20000;
+const TARGET_WORD_COUNT_MIN = 100;
+const TARGET_WORD_COUNT_MAX = 60000;
+const TARGET_WORD_COUNT_PRESETS = [3000, 5000, 8000, 12000, 20000];
 
 /** Read streaming preference from localStorage (default: true) */
 export function getStreamingPreference() {
@@ -63,6 +69,37 @@ function setDialogMaxCharsPreference(maxChars) {
   } catch { /* ignore */ }
 }
 
+/** WenShape-hyl: read chapter target word count preference from localStorage (default: 20000) */
+export function getTargetWordCountPreference() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return TARGET_WORD_COUNT_DEFAULT;
+    }
+    const raw = Number(window.localStorage.getItem(TARGET_WORD_COUNT_PREF_KEY));
+    if (!Number.isFinite(raw)) return TARGET_WORD_COUNT_DEFAULT;
+    return Math.min(TARGET_WORD_COUNT_MAX, Math.max(TARGET_WORD_COUNT_MIN, Math.round(raw)));
+  } catch {
+    return TARGET_WORD_COUNT_DEFAULT;
+  }
+}
+
+/** WenShape-hyl: write chapter target word count preference to localStorage and notify listeners */
+function setTargetWordCountPreference(wordCount) {
+  const raw = Number(wordCount);
+  const normalized = Number.isFinite(raw)
+    ? Math.min(TARGET_WORD_COUNT_MAX, Math.max(TARGET_WORD_COUNT_MIN, Math.round(raw)))
+    : TARGET_WORD_COUNT_DEFAULT;
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return normalized;
+    }
+    window.localStorage.setItem(TARGET_WORD_COUNT_PREF_KEY, String(normalized));
+    window.dispatchEvent(new CustomEvent('wenshape:target-word-count', { detail: normalized }));
+    return normalized;
+  } catch { /* ignore */ }
+  return normalized;
+}
+
 /**
  * TitleBar - 顶部标题栏
  * 负责项目切换与快捷操作入口，不改变业务逻辑。
@@ -79,6 +116,8 @@ export function TitleBar({ projectName, chapterTitle, currentChapter, rightActio
   const [creating, setCreating] = useState(false);
   const [streamingEnabled, setStreamingEnabled] = useState(getStreamingPreference);
   const [dialogMaxChars, setDialogMaxChars] = useState(getDialogMaxCharsPreference);
+  const [targetWordCount, setTargetWordCount] = useState(getTargetWordCountPreference);
+  const [targetWordCountDraft, setTargetWordCountDraft] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const menuRef = useRef(null);
   const settingsRef = useRef(null);
@@ -124,6 +163,13 @@ export function TitleBar({ projectName, chapterTitle, currentChapter, rightActio
     const normalized = DIALOG_MAX_CHARS_VALUES.has(Number(nextValue)) ? Number(nextValue) : 2000;
     setDialogMaxChars(normalized);
     setDialogMaxCharsPreference(normalized);
+  };
+
+  // WenShape-hyl: 章节目标字数调节 / chapter target word count controls
+  const handleTargetWordCountChange = (nextValue) => {
+    const normalized = setTargetWordCountPreference(nextValue);
+    setTargetWordCount(normalized);
+    setTargetWordCountDraft(null);
   };
 
   const handleCreateProject = async () => {
@@ -364,6 +410,52 @@ export function TitleBar({ projectName, chapterTitle, currentChapter, rightActio
                 </div>
                 {dialogMaxChars === 6000 && <Check size={14} className="text-[var(--vscode-focus-border)] flex-shrink-0" />}
               </button>
+
+              <div className="border-t border-[var(--vscode-sidebar-border)] my-1" />
+
+              {/* WenShape-hyl: chapter target word count section */}
+              <div className="px-3 py-2 text-[10px] font-bold text-[var(--vscode-fg-subtle)] uppercase tracking-wider">
+                {t('titleBar.settingsTargetWordCount')}
+              </div>
+              <div className="px-3 pb-1 flex flex-wrap gap-1">
+                {TARGET_WORD_COUNT_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    onClick={() => handleTargetWordCountChange(preset)}
+                    className={cn(
+                      'px-2 py-1 rounded-[4px] text-xs border transition-colors',
+                      targetWordCount === preset
+                        ? 'border-[var(--vscode-focus-border)] text-[var(--vscode-focus-border)] bg-[var(--vscode-list-active)]'
+                        : 'border-[var(--vscode-sidebar-border)] text-[var(--vscode-fg-subtle)] hover:bg-[var(--vscode-list-hover)] hover:text-[var(--vscode-fg)]'
+                    )}
+                  >
+                    {preset >= 10000 ? `${preset / 10000}w` : `${preset / 1000}k`}
+                  </button>
+                ))}
+              </div>
+              <div className="px-3 pb-1 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={TARGET_WORD_COUNT_MIN}
+                  max={TARGET_WORD_COUNT_MAX}
+                  step={100}
+                  value={targetWordCountDraft ?? targetWordCount}
+                  onChange={(e) => setTargetWordCountDraft(e.target.value === '' ? null : Number(e.target.value))}
+                  onBlur={() => setTargetWordCountDraft(null)}
+                  className="w-24 px-2 py-1 rounded-[4px] text-xs border border-[var(--vscode-sidebar-border)] bg-[var(--vscode-input-bg)] text-[var(--vscode-fg)] focus:outline-none focus:border-[var(--vscode-focus-border)]"
+                  aria-label={t('titleBar.settingsTargetWordCount')}
+                />
+                <span className="text-xs text-[var(--vscode-fg-subtle)]">{t('titleBar.targetWordCountUnit')}</span>
+                <button
+                  onClick={() => handleTargetWordCountChange(targetWordCountDraft ?? targetWordCount)}
+                  className="px-2 py-1 rounded-[4px] text-xs border border-[var(--vscode-sidebar-border)] text-[var(--vscode-fg)] hover:bg-[var(--vscode-list-hover)] transition-colors"
+                >
+                  {t('titleBar.targetWordCountApply')}
+                </button>
+              </div>
+              <div className="px-3 pb-2 text-[10px] leading-relaxed text-[var(--vscode-fg-subtle)] whitespace-normal">
+                {t('titleBar.targetWordCountDesc')}
+              </div>
 
               <div className="border-t border-[var(--vscode-sidebar-border)] my-1" />
 
